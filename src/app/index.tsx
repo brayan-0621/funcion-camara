@@ -1,98 +1,89 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+    CameraType,
+    CameraView,
+    FlashMode,
+    useCameraPermissions,
+} from "expo-camera";
+import { useEffect, useRef, useState } from "react";
+import { Button, Image, StyleSheet, Text, View } from "react-native";
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+export default function App() {
+  const [permission, requestPermission] = useCameraPermissions();
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [type, setType] = useState<CameraType>("back");
+  const [flash, setFlash] = useState<FlashMode>("off");
+  const [fecha, setFecha] = useState<string | null>(null);
+  const cameraRef = useRef<CameraView>(null);
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
+  useEffect(() => {
+    (async () => {
+      const savedPhoto = await AsyncStorage.getItem("ultimaFoto");
+      if (savedPhoto) setPhoto(savedPhoto);
+    })();
+  }, []);
+
+  const takePicture = async () => {
+    if (cameraRef.current) {
+      const data = await cameraRef.current.takePictureAsync();
+      if (data) {
+        setPhoto(data.uri);
+        setFecha(new Date().toLocaleString());
+        await AsyncStorage.setItem("ultimaFoto", data.uri);
+      }
+    }
+  };
+
+  if (!permission) return <Text>Solicitando permiso...</Text>;
+  if (!permission.granted) {
     return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
+      <View style={styles.container}>
+        <Text>Permiso denegado</Text>
+        <Button title="Dar permiso" onPress={requestPermission} />
+      </View>
     );
   }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
-
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
-
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
-
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+    <View style={styles.container}>
+      {!photo ? (
+        <CameraView
+          style={styles.camera}
+          ref={cameraRef}
+          facing={type}
+          flash={flash}
+        />
+      ) : (
+        <Image source={{ uri: photo }} style={styles.camera} />
+      )}
+      {fecha && <Text style={styles.fecha}>{fecha}</Text>}
+      <Button
+        title={photo ? "Volver a cámara" : "Tomar foto"}
+        onPress={() => (photo ? setPhoto(null) : takePicture())}
+      />
+      <Button
+        title="Cambiar cámara"
+        onPress={() => setType(type === "back" ? "front" : "back")}
+      />
+      <Button
+        title={flash === "off" ? "Flash: OFF" : "Flash: ON"}
+        onPress={() => setFlash(flash === "off" ? "on" : "off")}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+    paddingTop: 50,
   },
-  safeArea: {
+  camera: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
   },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
-  title: {
-    textAlign: 'center',
-  },
-  code: {
-    textTransform: 'uppercase',
-  },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  fecha: {
+    textAlign: "center",
+    padding: 6,
+    fontSize: 13,
   },
 });
